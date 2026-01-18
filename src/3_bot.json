@@ -1,0 +1,532 @@
+{
+  "name": "3 bot",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://fetchrss.com/feed/1vbbgcB3JGHq1vbbiBAqB8Kg.rss",
+        "options": {
+          "ignoreSSL": false
+        }
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -1260,
+        340
+      ],
+      "id": "bd3e29fd-c379-49a6-adec-2cd2f1af40f3",
+      "name": "RSS Ch.1"
+    },
+    {
+      "parameters": {
+        "url": "https://fetchrss.com/feed/1vbbgcB3JGHq1vbbj63D5Gl2.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -1260,
+        540
+      ],
+      "id": "d2079671-7da3-49d8-9c10-fa5a7ab00302",
+      "name": "RSS Ch.2"
+    },
+    {
+      "parameters": {
+        "url": "https://fetchrss.com/feed/1vbbgcB3JGHq1vbbk28iF7M2.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -1260,
+        740
+      ],
+      "id": "6dbab978-1557-4e2c-9ccd-c769d096c412",
+      "name": "RSS Ch.3"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 15,
+              "triggerAtMinute": 40
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1480,
+        540
+      ],
+      "id": "448ff4bf-014a-41b6-8174-89b946aa94c8",
+      "name": "Schedule Trigger 1"
+    },
+    {
+      "parameters": {
+        "jsCode": "let allPosts = [];\n\n// Регулярное выражение для извлечения имени канала из ссылки Telegram\n// Пример ссылки: https://t.me/datascienceiot/3534\n// Мы ищем 'datascienceiot'\nconst TELEGRAM_CHANNEL_REGEX = /t\\.me\\/([a-zA-Z0-9_]+)/;\n\nfor (const item of $input.all()) {\n  \n  const postLink = item.json.link;\n  let finalChannelName = \"Неизвестный канал\"; // Заглушка\n  \n  if (postLink) {\n      const match = postLink.match(TELEGRAM_CHANNEL_REGEX);\n      if (match && match[1]) {\n          // Найдено имя канала (например, datascienceiot)\n          finalChannelName = `@${match[1]}`; \n      }\n  }\n\n  // 2. Выбираем лучший текст для AI-агента\n  const aiText = item.json.contentSnippet || item.json.content || item.json.description || item.json.title;\n\n  allPosts.push({\n    // Имя канала (для группировки)\n    channel: finalChannelName, // <--- ИСПОЛЬЗУЕМ ИМЯ, ИЗВЛЕЧЕННОЕ ИЗ ССЫЛКИ\n    title: item.json.title,\n    link: postLink, \n    // Текст для AI-агента\n    text_for_ai: (aiText || '').replace(/<[^>]*>?/gm, '').trim(), \n  });\n}\n\n// Возвращаем отдельные элементы\nreturn allPosts.map(post => ({ json: post }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -820,
+        540
+      ],
+      "id": "d9513110-60a9-4ad3-9a58-08a26a00c4f2",
+      "name": "Unioning"
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -600,
+        540
+      ],
+      "id": "e582f1b4-dbe4-455c-b29d-3d8e02577c97",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "ai-sage/GigaChat3-10B-A1.8B",
+          "mode": "list",
+          "cachedResultName": "ai-sage/GigaChat3-10B-A1.8B"
+        },
+        "options": {
+          "temperature": 0.5
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -280,
+        880
+      ],
+      "id": "c44f0b4c-a15d-47f5-b04f-bd52f29af692",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "IMEfUIHwpiM6l7E6",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "53f3d65e-e721-44af-b379-cf20bb5687a8",
+              "name": "summary",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        660
+      ],
+      "id": "40c5985b-be3d-47fa-bfc5-abf45ee1f37d",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst grouped = {};\n\n// 1. Группируем посты по названию канала (channel)\nfor (const item of items) {\n  const channelName = item.json.channel;\n  if (!grouped[channelName]) {\n    grouped[channelName] = [];\n  }\n  // Добавляем весь обработанный пост (с полем summary) в массив канала\n  grouped[channelName].push(item.json); \n}\n\nconst result = [];\n\n// 2. Преобразуем сгруппированный объект обратно в формат n8n\nfor (const channel in grouped) {\n  result.push({\n    json: {\n      channel_name: channel,\n      posts: grouped[channel], // Массив постов, принадлежащих этому каналу\n      post_count: grouped[channel].length // Считаем количество постов\n    }\n  });\n}\n\n// Теперь у нас есть несколько элементов (один на каждый канал)\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -300,
+        140
+      ],
+      "id": "5ada258e-13aa-42d0-8c86-3b1530950ba1",
+      "name": "Grouping"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {
+          "temperature": 0.5
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        220
+      ],
+      "id": "613c227b-4d97-4889-9b59-b77cf69d2e43",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "IMEfUIHwpiM6l7E6",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Сделай краткое саммари этого поста в 1 предложении. Используй только информацию из поста:\n{{ $json.text_for_ai }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        -380,
+        660
+      ],
+      "id": "fdea8c01-dbda-4587-858c-aa1c451c66b1",
+      "name": "Adding summary"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Сделай общее саммари всех этих тем и кратких описаний в 3 предложения, НЕ БОЛЕЕ 500 СИМВОЛОВ В СУММЕ. Используй только информацию из текста, который тебе предоставлен: {{ $json.text_for_global_ai }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        220,
+        0
+      ],
+      "id": "22f84aad-29bc-4ba2-bf8e-1ca792ed8f20",
+      "name": "Summarizing all"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nlet digest = '';\n\n// --- 1. Функция склонения для слова \"пост\" ---\n\nfunction pluralizePosts(count) {\n    if (count === 0) return 'постов';\n    const lastDigit = count % 10;\n    const lastTwoDigits = count % 100;\n\n    // 1 пост\n    if (lastTwoDigits >= 11 && lastTwoDigits <= 14) return 'постов';\n    if (lastDigit === 1) return 'пост';\n    \n    // 2, 3, 4 поста\n    if (lastDigit >= 2 && lastDigit <= 4) return 'поста';\n    \n    // 5-9 постов или 0 постов\n    return 'постов';\n}\n\n\n// --- 2. Извлечение Общего саммари и сгруппированных постов ---\n\nlet globalSummary = '';\nlet channelsData = [];\n\nfor (const item of items) {\n    if (item.json.output && item.json.output.length > 0) {\n        globalSummary = item.json.output;\n    } else if (item.json.post_count !== undefined) {\n        channelsData.push(item);\n    }\n}\n\n\n// --- 3. Формирование текста дайджеста ---\n\ndigest += \"✨ Ежедневный Data Science Дайджест ✨\\n\\n\";\n\n// --- Общее саммари ---\ndigest += \"**Общее саммари о постах в одном абзаце:**\\n\\n\";\nif (globalSummary) {\n    digest += globalSummary; \n    digest += \"\\n\\n\";\n} else {\n    digest += \"--- (Ошибка: Общее саммари не найдено)\\n\\n\";\n}\n\n// --- Детализация по каналам ---\n\nfor (const channelItem of channelsData) {\n  const channelNameRaw = channelItem.json.channel_name || \"Неизвестный канал\"; \n  const postCount = channelItem.json.post_count || 0;\n  const posts = channelItem.json.posts;\n  \n  // Экранирование символов Markdown в имени канала для Telegram.\n  const escapedChannelName = channelNameRaw.replace(/_/g, '\\\\_');\n  \n  // Вызываем функцию склонения для правильного окончания\n  const postWord = pluralizePosts(postCount);\n\n  // Заголовок канала с количеством постов и правильным окончанием\n  digest += `\\n\\n**${escapedChannelName}** - ${postCount} ${postWord}:`;\n\n  let postIndex = 1;\n  \n  if (Array.isArray(posts)) {\n    for (const post of posts) {\n        // Убедимся, что саммари поста не содержит необработанных символов\n        let postSummary = post.summary || 'Нет саммари';\n        postSummary = postSummary.replace(/\\*\\*/g, '*').replace(/__/g, '_'); \n        \n        // НОВОЕ ИСПРАВЛЕНИЕ: Создаем гиперссылку на пост в формате [текст ссылки](URL)\n        const postLinkText = `[пост ${postIndex}](${post.link})`;\n\n        digest += `\\n • ${postLinkText}: ${postSummary}`; \n        postIndex++;\n    }\n  }\n}\n\n// 4. Возвращаем финальный текст\nreturn [{\n  json: {\n    text: digest.trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        120
+      ],
+      "id": "38822da0-d9c0-43e2-aac1-bf30c99c9c8d",
+      "name": "Final formatting"
+    },
+    {
+      "parameters": {
+        "chatId": "-1003687430375",
+        "text": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        140
+      ],
+      "id": "b9834383-a0b4-4171-b78f-92ae04219e23",
+      "name": "Telegram",
+      "webhookId": "b9e719e3-180b-4cba-944c-37c800928031",
+      "credentials": {
+        "telegramApi": {
+          "id": "NE4DFNeKDjxUxrR1",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        300,
+        640
+      ],
+      "id": "1ccdb1d0-945f-40c8-b974-a86d595a65cb",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const groupedItems = $input.all();\nlet allSummaries = \"\";\n\n// Проходим по каждой группе (каналу)\nfor (const group of groupedItems) {\n  // Проходим по постам внутри группы и собираем их саммари\n  for (const post of group.json.posts) {\n    if (post.summary) {\n      allSummaries += post.summary + \"\\n\\n\"; \n    }\n  }\n}\n\n// Передаем общий текст для суммирования в следующий узел AI Agent\nreturn [{\n  json: {\n    text_for_global_ai: allSummaries.trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "41ba4d5c-51da-4803-944e-4de6ff06297b",
+      "name": "Text for one summary"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        600,
+        140
+      ],
+      "id": "71f5c985-e3e9-4b19-b905-c530b73ccbd0",
+      "name": "Final combine"
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        -1040,
+        540
+      ],
+      "id": "b47bfa27-2eac-4b54-b352-248b2ef66c21",
+      "name": "Merge1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger 1": {
+      "main": [
+        [
+          {
+            "node": "RSS Ch.1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Ch.2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Ch.3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Ch.1": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Ch.2": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS Ch.3": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Unioning": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Grouping",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Adding summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Adding summary",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Grouping": {
+      "main": [
+        [
+          {
+            "node": "Text for one summary",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Final combine",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summarizing all",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adding summary": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarizing all": {
+      "main": [
+        [
+          {
+            "node": "Final combine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final formatting": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text for one summary": {
+      "main": [
+        [
+          {
+            "node": "Summarizing all",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final combine": {
+      "main": [
+        [
+          {
+            "node": "Final formatting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Unioning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "28641061-6d76-49df-b9fc-70273b998d90",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8b7c1204daf465f099a6ed67d9ed068808ad45a35eb73d8429b5053a34c096ee"
+  },
+  "id": "aoiCZY0QshD66iZH",
+  "tags": []
+}

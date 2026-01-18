@@ -1,0 +1,93 @@
+{
+  "name": "1 working",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e7efb55b-7618-4611-bf7e-17a318b1e577",
+      "name": "When chat message received",
+      "webhookId": "c30f76d2-bd34-472a-b8a3-069206e7da3d"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        160,
+        0
+      ],
+      "id": "208f2789-a3dd-4973-b934-afea912716a8",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        180
+      ],
+      "id": "60a614c9-bbdc-4a44-8c62-ca1b4582061e",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "IMEfUIHwpiM6l7E6",
+          "name": "OpenAi account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b9b25892-5d25-4d68-988c-012a7561e70b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8b7c1204daf465f099a6ed67d9ed068808ad45a35eb73d8429b5053a34c096ee"
+  },
+  "id": "1okoE04rEY6L4PEg",
+  "tags": []
+}
